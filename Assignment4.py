@@ -49,25 +49,32 @@ test_dataset= TensorDataset(test_data,test_label)
 
 #build my neural network class
 class FeedforwardNeuralNetModel(nn.Module):
-    def __init__(self, input_dim,hidden_dim,output_dim):
+
+    #act_func = torch.relu
+
+    def __init__(self, input_dim,hidden_dim,output_dim, activation = torch.relu):
         super(FeedforwardNeuralNetModel,self).__init__()
-        self.fc1 = nn.Flatten()
+        #self.fc1 = nn.Flatten()
         #hidden layer 1 - 128 neurons, ReLU activation
-        self.fc2 = nn.Linear(input_dim, hidden_dim)
+        self.fc1 = nn.Linear(input_dim, hidden_dim)
         #hidden layer 2 - 64 neurons , ReLU activation
         hidden2_dim = int(hidden_dim / 2)
-        self.fc3 = nn.Linear(hidden_dim, hidden2_dim)
+        self.fc2 = nn.Linear(hidden_dim, hidden2_dim)
         #output layer - 10 neurons (one for each class)
-        self.fc4 = nn.Linear(hidden2_dim, output_dim)
+        self.fc3 = nn.Linear(hidden2_dim, output_dim)
+        self.act_func = activation
 
     def forward(self,x):
-        x = self.fc1(x)
-        x = torch.relu(self.fc2(x))
-        x = torch.relu(self.fc3(x))
-        y = self.fc4(x)
+        #x = self.fc1(x)
+        x = self.act_func(self.fc1(x))
+        x = self.act_func(self.fc2(x))
+        y = self.fc3(x)
         
         return y
     
+    def change_activation(self,function):
+        self.act_func = function
+
     #training function
     def train_model(self,x,y,criterion,optimizer):
         outputs = self.forward(x)
@@ -89,28 +96,100 @@ modelo = FeedforwardNeuralNetModel(input_dim=784, hidden_dim=128, output_dim=10)
 criterion = nn.CrossEntropyLoss()
 optimizer = torch.optim.Adam(modelo.parameters(), lr=0.001)
 
-#train model for 10 epochs and record final accuracy on validation set
-
 train_loader = DataLoader(train_dataset, batch_size=64, shuffle=True)
-#validate_loader = DataLoader(validate_dataset, batch_size=64, shuffle=False)
 
 for epoch in range(10):
-    for i, (images,labels) in enumerate(train_loader):
-        outputs = modelo.train_model(images,labels,criterion,optimizer)
-    print(f'Epoch {epoch}, Batch {i}, Loss: {outputs}')
+    modelo.train()
+    total_loss = 0
+    batches = 0
 
+    for i, (images,labels) in enumerate(train_loader):
+        loss = modelo.train_model(images,labels,criterion,optimizer)
+        total_loss += loss
+        batches += 1
+
+        if i % 100 == 0:
+            print(f'Epoch {epoch}, Batch {i}, Loss: {loss}')
+            
+            
+    print(f'Epoch {epoch}, Loss: {total_loss / batches}')
+
+
+#create validation dataloader 
+validate_loader = DataLoader(validate_dataset, batch_size=64, shuffle=False)
 #final accuracy on validation set
 modelo.eval()
-
 correct = 0
 total = 0
 
 with torch.no_grad():
-    for images, labels in validate_dataset:
+    for images, labels in validate_loader:
         outputs = modelo.forward(images)
         _, predicted = torch.max(outputs.data, 1)
         total += labels.size(0)
         correct += (predicted == labels).sum().item()
-
+        
 final_accuracy = correct / total
 print(f'Final accuracy on validation set: {final_accuracy}')
+
+
+def train_and_evaluate(model, train_dataset, validate_dataset, criterion, optimizer):
+    train_loader = DataLoader(train_dataset, batch_size=64, shuffle=True)
+
+    for epoch in range(10):
+        model.train()
+        total_loss = 0
+        batches = 0
+
+        for i, (images,labels) in enumerate(train_loader):
+            loss = model.train_model(images,labels,criterion,optimizer)
+
+    #create validation dataloader 
+    validate_loader = DataLoader(validate_dataset, batch_size=64, shuffle=False)
+    #final accuracy on validation set
+    model.eval()
+    correct = 0
+    total = 0
+
+    with torch.no_grad():
+        for images, labels in validate_loader:
+            outputs = modelo.forward(images)
+            _, predicted = torch.max(outputs.data, 1)
+            total += labels.size(0)
+            correct += (predicted == labels).sum().item()
+            
+    final_accuracy = correct / total
+    return final_accuracy
+
+
+#hyperparameter tuning 
+def hyperparameter_tuning(model, criterion,train_dataset, validate_dataset):
+
+    data = []
+    #data.append
+
+    learning_rates = [0.1, 0.01, 0.001]
+    optimizers = [torch.optim.Adam, torch.optim.SGD, torch.optim.RMSprop]
+    optimizer_name = ["Adam", "SGD", "RMSprop"]
+    activations = [torch.relu, torch.sigmoid]
+    activations_name = ["ReLU", "Sigmoid"]
+
+    for lr in learning_rates:
+        for o,opt in enumerate(optimizers):
+            for a,act in enumerate(activations):
+                #modelo = FeedforwardNeuralNetModel(input_dim=784, hidden_dim=128, output_dim=10)
+                model.change_activation(act)
+                criterion = nn.CrossEntropyLoss()
+                optimizer = opt(model.parameters(), lr=lr)
+
+                print(f"Learning rate: {lr}, Optimizer: {optimizer_name[o]}, Activation function: {activations_name[a]}")
+                final_acc = train_and_evaluate(model, train_dataset, validate_dataset, criterion, optimizer)
+                print(f"Final Accuracy: {final_acc}")
+                this = [lr,optimizer_name[o],activations_name[a],final_acc]
+                data.append(this)
+
+    hyperparam_table = pd.DataFrame(data,columns=["Learning Rate","Optimizer", "Activation Function", "Validation Accuracy"])     
+    return hyperparam_table           
+
+
+my_table = hyperparameter_tuning(modelo, criterion, train_dataset, validate_dataset)
