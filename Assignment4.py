@@ -8,16 +8,10 @@ import torch.nn as nn
 import torch.nn.functional as F
 import matplotlib.pyplot as plt
 
-def set_seed(seed=42):
-    torch.manual_seed(seed)
-    torch.cuda.manual_seed(seed)
-    torch.cuda.manual_seed_all(seed)
-    #np.random.seed(seed)
-    #random.seed(seed)
-    torch.backends.cudnn.deterministic = True
-    torch.backends.cudnn.benchmark = False
+    
+    
+torch.manual_seed(42)
 
-set_seed(42)
 
 #loading data
 
@@ -190,7 +184,7 @@ def train_and_evaluate(model, train_dataset, validate_dataset, criterion, optimi
 
     with torch.no_grad():
         for images, labels in validate_loader:
-            outputs = modelo.forward(images)
+            outputs = model.forward(images)
             _, predicted = torch.max(outputs.data, 1)
             total += labels.size(0)
             correct += (predicted == labels).sum().item()
@@ -200,9 +194,9 @@ def train_and_evaluate(model, train_dataset, validate_dataset, criterion, optimi
 
 
 #hyperparameter tuning 
-def hyperparameter_tuning(model, criterion,train_dataset, validate_dataset):
+def hyperparameter_tuning(train_dataset, validate_dataset):
 
-    set_seed(42)
+    torch.manual_seed(42)
 
     data = []
     #data.append
@@ -216,7 +210,7 @@ def hyperparameter_tuning(model, criterion,train_dataset, validate_dataset):
     for lr in learning_rates:
         for o,opt in enumerate(optimizers):
             for a,act in enumerate(activations):
-                #modelo = FeedforwardNeuralNetModel(input_dim=784, hidden_dim=128, output_dim=10)
+                model = FeedforwardNeuralNetModel(input_dim=784, hidden_dim=128, output_dim=10)
                 model.change_activation(act)
                 criterion = nn.CrossEntropyLoss()
                 optimizer = opt(model.parameters(), lr=lr)
@@ -231,5 +225,5 @@ def hyperparameter_tuning(model, criterion,train_dataset, validate_dataset):
     return hyperparam_table           
 
 
-my_table = hyperparameter_tuning(modelo, criterion, train_dataset, validate_dataset)
+my_table = hyperparameter_tuning(train_dataset, validate_dataset)
 my_table.to_csv("hyperparameter_tuning_results.csv", index=True)
