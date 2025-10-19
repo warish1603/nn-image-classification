@@ -1,10 +1,23 @@
 from pathlib import Path
 from turtle import forward
+from networkx import dfs_edges
 import pandas as pd
 import torch 
 from torch.utils.data import DataLoader, TensorDataset
 import torch.nn as nn
 import torch.nn.functional as F
+import matplotlib.pyplot as plt
+
+def set_seed(seed=42):
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+    #np.random.seed(seed)
+    #random.seed(seed)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+
+set_seed(42)
 
 #loading data
 
@@ -34,6 +47,7 @@ print(validate_data.shape)
 print(train_label.shape)
 print(train_data.shape)
 
+
 #convert to tensor and normalize 
 train_data = torch.tensor(train_data.values, dtype=torch.float32)/255.0
 train_label = torch.tensor(train_label.values, dtype=torch.long)
@@ -41,6 +55,30 @@ validate_data = torch.tensor(validate_data.values, dtype=torch.float32)/255.0
 validate_label = torch.tensor(validate_label.values, dtype=torch.long)
 test_data = torch.tensor(test_data.values, dtype=torch.float32)/255.0
 test_label = torch.tensor(test_label.values, dtype=torch.long)
+
+label_names = ["T-shirt/top",
+    "Trouser",
+    "Pullover",
+    "Dress",
+    "Coat",
+    "Sandal",
+    "Shirt",
+    "Sneaker",
+    "Bag",
+    "Ankle boot"
+]
+
+def display(image,label):
+    plt.imshow(image,cmap='gray')
+    plt.title(f"Label: {label}", fontsize=14, fontweight='bold')
+    plt.show()
+    plt.savefig(f'image_{label}.png')  
+    plt.close()
+
+for i in range(49000,49003):
+    img = train_data[i].view(28,28)
+    lbl = label_names[train_label[i]]
+    display(img,lbl)
 
 #create datasets 
 train_dataset = TensorDataset(train_data, train_label)
@@ -91,7 +129,6 @@ class FeedforwardNeuralNetModel(nn.Module):
 
 
 #my baseline model 
-
 modelo = FeedforwardNeuralNetModel(input_dim=784, hidden_dim=128, output_dim=10)
 criterion = nn.CrossEntropyLoss()
 optimizer = torch.optim.Adam(modelo.parameters(), lr=0.001)
@@ -165,6 +202,8 @@ def train_and_evaluate(model, train_dataset, validate_dataset, criterion, optimi
 #hyperparameter tuning 
 def hyperparameter_tuning(model, criterion,train_dataset, validate_dataset):
 
+    set_seed(42)
+
     data = []
     #data.append
 
@@ -193,3 +232,4 @@ def hyperparameter_tuning(model, criterion,train_dataset, validate_dataset):
 
 
 my_table = hyperparameter_tuning(modelo, criterion, train_dataset, validate_dataset)
+my_table.to_csv("hyperparameter_tuning_results.csv", index=True)
