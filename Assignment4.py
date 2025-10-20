@@ -7,48 +7,44 @@ from torch.utils.data import DataLoader, TensorDataset
 import torch.nn as nn
 import torch.nn.functional as F
 import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.metrics import confusion_matrix, ConfusionMatrixDisplay
+sns.set(style="whitegrid")
 
-    
-    
+#setting random seed to ensure output is the same 
 torch.manual_seed(42)
 
 
 #loading data
-
 training_datapath = Path("kaggle/fashion-mnist_train.csv")
 test_datapath = Path("kaggle/fashion-mnist_test.csv")
 
-train_data = pd.read_csv(training_datapath).drop(index=0)
-validate_data = train_data[-10000:]
-train_data = train_data[:-10000]
+train_df = pd.read_csv(training_datapath).drop(index=0)
 
-test_data = pd.read_csv(test_datapath).drop(index=0)
+#split into training and validation sets
+validate_df = train_df[-10000:]
+train_df = train_df[:-10000]
+
+test_df = pd.read_csv(test_datapath).drop(index=0)
 
 #labels
-train_label = train_data.iloc[:,0]
-train_data = train_data.iloc[:,1:]
+train_df_label = train_df.iloc[:,0]
+train_df = train_df.iloc[:,1:]
 
-validate_label = validate_data.iloc[:,0]
-validate_data = validate_data.iloc[:,1:]
+validate_df_label = validate_df.iloc[:,0]
+validate_df = validate_df.iloc[:,1:]
 
-test_label = test_data.iloc[:,0]
-test_data = test_data.iloc[:,1:]
-
-print(test_label.shape)
-print(test_data.shape)
-print(validate_label.shape)
-print(validate_data.shape)
-print(train_label.shape)
-print(train_data.shape)
+test_df_label = test_df.iloc[:,0]
+test_df = test_df.iloc[:,1:]
 
 
 #convert to tensor and normalize 
-train_data = torch.tensor(train_data.values, dtype=torch.float32)/255.0
-train_label = torch.tensor(train_label.values, dtype=torch.long)
-validate_data = torch.tensor(validate_data.values, dtype=torch.float32)/255.0
-validate_label = torch.tensor(validate_label.values, dtype=torch.long)
-test_data = torch.tensor(test_data.values, dtype=torch.float32)/255.0
-test_label = torch.tensor(test_label.values, dtype=torch.long)
+train_data = torch.tensor(train_df.values, dtype=torch.float32)/255.0
+train_label = torch.tensor(train_df_label.values, dtype=torch.long)
+validate_data = torch.tensor(validate_df.values, dtype=torch.float32)/255.0
+validate_label = torch.tensor(validate_df_label.values, dtype=torch.long)
+test_data = torch.tensor(test_df.values, dtype=torch.float32)/255.0
+test_label = torch.tensor(test_df_label.values, dtype=torch.long)
 
 label_names = ["T-shirt/top",
     "Trouser",
@@ -109,8 +105,8 @@ class FeedforwardNeuralNetModel(nn.Module):
 
     #training function
     def train_model(self,x,y,criterion,optimizer):
-        outputs = self.forward(x)
-        loss = criterion(outputs,y)
+        output = self.forward(x)
+        loss = criterion(output,y)
         optimizer.zero_grad()
         loss.backward()
         optimizer.step()
@@ -121,59 +117,24 @@ class FeedforwardNeuralNetModel(nn.Module):
         _, preds = torch.max(outputs, dim=1)
         return (preds == y).float().mean().item()
 
-
-#my baseline model 
-modelo = FeedforwardNeuralNetModel(input_dim=784, hidden_dim=128, output_dim=10)
-criterion = nn.CrossEntropyLoss()
-optimizer = torch.optim.Adam(modelo.parameters(), lr=0.001)
-
-train_loader = DataLoader(train_dataset, batch_size=64, shuffle=True)
-
-for epoch in range(10):
-    modelo.train()
-    total_loss = 0
-    batches = 0
-
-    for i, (images,labels) in enumerate(train_loader):
-        loss = modelo.train_model(images,labels,criterion,optimizer)
-        total_loss += loss
-        batches += 1
-
-        if i % 100 == 0:
-            print(f'Epoch {epoch}, Batch {i}, Loss: {loss}')
-            
-            
-    print(f'Epoch {epoch}, Loss: {total_loss / batches}')
-
-
-#create validation dataloader 
-validate_loader = DataLoader(validate_dataset, batch_size=64, shuffle=False)
-#final accuracy on validation set
-modelo.eval()
-correct = 0
-total = 0
-
-with torch.no_grad():
-    for images, labels in validate_loader:
-        outputs = modelo.forward(images)
-        _, predicted = torch.max(outputs.data, 1)
-        total += labels.size(0)
-        correct += (predicted == labels).sum().item()
-        
-final_accuracy = correct / total
-print(f'Final accuracy on validation set: {final_accuracy}')
-
-
+#training and evaluation function
 def train_and_evaluate(model, train_dataset, validate_dataset, criterion, optimizer):
     train_loader = DataLoader(train_dataset, batch_size=64, shuffle=True)
 
-    for epoch in range(10):
+    losses = []
+
+    for i, epoch in enumerate(range(10)):
         model.train()
         total_loss = 0
         batches = 0
 
-        for i, (images,labels) in enumerate(train_loader):
+        for i_batch, (images,labels) in enumerate(train_loader):
             loss = model.train_model(images,labels,criterion,optimizer)
+            total_loss += loss
+            batches += 1
+
+        losses.append(total_loss / batches)  
+
 
     #create validation dataloader 
     validate_loader = DataLoader(validate_dataset, batch_size=64, shuffle=False)
@@ -190,7 +151,18 @@ def train_and_evaluate(model, train_dataset, validate_dataset, criterion, optimi
             correct += (predicted == labels).sum().item()
             
     final_accuracy = correct / total
-    return final_accuracy
+    return final_accuracy, losses
+
+
+#my baseline model 
+modelo = FeedforwardNeuralNetModel(input_dim=784, hidden_dim=128, output_dim=10)
+criterion = nn.CrossEntropyLoss()
+optimizer = torch.optim.Adam(modelo.parameters(), lr=0.001)
+
+base_final_accuracy, base_losses = train_and_evaluate(modelo, train_dataset, validate_dataset, criterion, optimizer)
+
+
+print(f'Final accuracy on validation set: {base_final_accuracy}')
 
 
 #hyperparameter tuning 
@@ -204,8 +176,8 @@ def hyperparameter_tuning(train_dataset, validate_dataset):
     learning_rates = [0.1, 0.01, 0.001]
     optimizers = [torch.optim.Adam, torch.optim.SGD, torch.optim.RMSprop]
     optimizer_name = ["Adam", "SGD", "RMSprop"]
-    activations = [torch.relu, torch.sigmoid]
-    activations_name = ["ReLU", "Sigmoid"]
+    activations = [torch.relu, torch.sigmoid, torch.tanh]
+    activations_name = ["ReLU", "Sigmoid", "Tanh"]
 
     for lr in learning_rates:
         for o,opt in enumerate(optimizers):
@@ -225,5 +197,109 @@ def hyperparameter_tuning(train_dataset, validate_dataset):
     return hyperparam_table           
 
 
+"""
 my_table = hyperparameter_tuning(train_dataset, validate_dataset)
 my_table.to_csv("hyperparameter_tuning_results.csv", index=True)
+"""
+
+#Analysis 
+#Hyperparameter Impact Visualization
+
+def create_hyperparameter_heatmap(results_df):
+    results_df = pd.read_csv(results_df)
+
+    # Pivot the data for heatmap
+    heatmap_data = results_df.pivot_table(
+        index=['Optimizer', 'Activation Function'], 
+        columns='Learning Rate', 
+        values='Validation Accuracy'
+    )
+    
+    # Create the heatmap
+    plt.figure(figsize=(12, 8))
+    sns.heatmap(
+        heatmap_data, 
+        annot=True, 
+        fmt='.3f', 
+        cmap='RdYlGn', 
+        center=0.5,
+        cbar_kws={'label': 'Validation Accuracy'}
+    )
+    
+    plt.title('Hyperparameter Tuning Results\nValidation Accuracy Comparison', 
+              fontsize=16, fontweight='bold', pad=20)
+    plt.xlabel('Learning Rate', fontsize=12)
+    plt.ylabel('Optimizer + Activation', fontsize=12)
+    plt.tight_layout()
+    plt.savefig("hyperparameter_combinations_heatmap.png", dpi=300, bbox_inches='tight')
+    plt.show()
+    
+    return heatmap_data
+
+heatmap_data = create_hyperparameter_heatmap("hyperparameter_tuning_results.csv")
+print(heatmap_data)
+
+#loss curves for baseline vs best model
+#single best performing model
+#0.001, Adam, Tanh
+
+best_model = FeedforwardNeuralNetModel(input_dim=784, hidden_dim=128, output_dim=10)
+best_model.change_activation(torch.tanh)
+best_criterion = nn.CrossEntropyLoss()
+best_optimizer = torch.optim.Adam(best_model.parameters(), lr=0.001)
+
+best_final_accuracy, best_losses = train_and_evaluate(best_model, train_dataset, validate_dataset, best_criterion, best_optimizer)
+print(f'Best Final accuracy on validation set: {best_final_accuracy}')
+
+#table with loss and epochs 
+def loss_curves(base_losses,best_losses):
+
+    epochs = range(1,len(base_losses)+1)
+    plt.figure(figsize=(10,6))
+    plt.plot(epochs, base_losses, label='Baseline Model Loss', marker='o')
+    plt.plot(epochs, best_losses, label='Best Model Loss', marker='o')
+    plt.title('Validation Loss Curves')
+    plt.xlabel('Epochs')
+    plt.ylabel('Loss')
+    plt.legend()
+    plt.grid()
+    plt.show()
+    plt.savefig("base_vs_best_loss_curves.png", dpi=300, bbox_inches='tight')
+
+loss_curves(base_losses,best_losses)
+
+def predictions(model, data):
+    predictions = []
+    model.eval()
+    with torch.no_grad():
+        outputs = model.forward(data)
+        _, predicted = torch.max(outputs.data, 1)
+        predictions = predicted.tolist()
+    #print(f"Predictions: {predictions}")
+    return predictions
+
+
+#confusion matrix on best model 
+best_predictions = predictions(best_model,validate_data)
+
+def confusion_matrix_plot(validate_label, best_predictions):
+    my_confusion_matrix = confusion_matrix(validate_label, best_predictions)
+    plt.figure(figsize=(12, 10))
+    sns.heatmap(my_confusion_matrix, 
+                annot=True, 
+                fmt='d', 
+                cmap='Blues',
+                xticklabels=label_names,
+                yticklabels=label_names)
+    
+    plt.title('Confusion Matrix - Best Model', fontsize=16, fontweight='bold')
+    plt.xlabel('Predicted Label', fontsize=12)
+    plt.ylabel('True Label', fontsize=12)
+    plt.xticks(rotation=45, ha='right')
+    plt.yticks(rotation=0)
+    plt.tight_layout()
+    plt.savefig("confusion_matrix_best_model.png", dpi=300, bbox_inches='tight')
+    plt.show()
+
+confusion_matrix_plot(validate_label, best_predictions)
+
