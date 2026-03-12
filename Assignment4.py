@@ -65,7 +65,7 @@ def display(image,label):
     plt.savefig(f'image_{label}.png')  
     plt.close()
 
-for i in range(49000,49003):
+for i in range(49000,49005):
     img = train_data[i].view(28,28)
     lbl = label_names[train_label[i]]
     display(img,lbl)
